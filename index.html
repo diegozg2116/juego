@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Juego BTS</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      font-family: sans-serif;
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #menu {
+      position: absolute;
+      background: #ffe6f0;
+      border: 3px solid #e8a9d4;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.3);
+      text-align: center;
+    }
+
+    #menu h2 {
+      color: #d46aa0;
+    }
+
+    .opciones {
+      margin: 10px 0;
+    }
+
+    .personaje-btn, .escenario-btn {
+      margin: 5px;
+      border: none;
+      background: none;
+      cursor: pointer;
+      border-radius: 10px;
+      padding: 4px;
+    }
+
+    .personaje-btn img, .escenario-btn img {
+      width: 80px;
+      height: 80px;
+      border: 3px solid #e8a9d4;
+      border-radius: 10px;
+      transition: transform 0.2s ease;
+    }
+
+    .seleccionado img {
+      border: 3px solid #ff4081 !important;
+      box-shadow: 0 0 10px #ff4081;
+    }
+
+    .personaje-btn img:hover, .escenario-btn img:hover {
+      transform: scale(1.1);
+    }
+
+    canvas {
+      border: 3px solid #e8a9d4;
+      border-radius: 10px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.2);
+    }
+  </style>
+</head>
+<body>
+<div id="menu">
+  <h2>Elige tu personaje</h2>
+  <div class="opciones" id="personajes">
+    <button class="personaje-btn" onclick="elegirPersonaje(this, 'usagi.png')"><img src="usagi.png"></button>
+    <button class="personaje-btn" onclick="elegirPersonaje(this, 'kota.png')"><img src="kota.png"></button>
+    <button class="personaje-btn" onclick="elegirPersonaje(this, 'shooky.png')"><img src="shooky.png"></button>
+    <button class="personaje-btn" onclick="elegirPersonaje(this, 'tata.png')"><img src="tata.png"></button>
+  </div>
+
+  <h2>Elige el escenario</h2>
+  <div class="opciones" id="escenarios">
+    <button class="escenario-btn" onclick="elegirEscenario(this, 1)" disabled><img src="escenario1.jpg"></button>
+    <button class="escenario-btn" onclick="elegirEscenario(this, 2)" disabled><img src="escenario2.avif"></button>
+    <button class="escenario-btn" onclick="elegirEscenario(this, 3)" disabled><img src="escenario3.avif"></button>
+  </div>
+</div>
+
+<canvas id="game" width="800" height="300" style="display: none;"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let personajeImg = new Image();
+const fresaImg = new Image(); fresaImg.src = "fresa.png";
+const tulipanImg = new Image(); tulipanImg.src = "tulipan.png";
+
+let personajeElegido = "";
+let escenarioElegido = 1;
+let nivel = 1;
+let puntajeMeta = 5;
+let nivelMaximo = 3;
+
+let dino = { x: 50, y: 220, w: 60, h: 60, vy: 0, jumping: false };
+let gravity = 2;
+let obstaculo;
+let score = 0;
+let gameOver = false;
+
+let edificios = [];
+
+function elegirPersonaje(btn, ruta) {
+  personajeElegido = ruta;
+  personajeImg.src = ruta;
+  document.querySelectorAll(".personaje-btn").forEach(b => b.classList.remove("seleccionado"));
+  btn.classList.add("seleccionado");
+  document.querySelectorAll(".escenario-btn").forEach(e => e.disabled = false);
+}
+
+function elegirEscenario(btn, n) {
+  if (!personajeElegido) {
+    alert("Selecciona primero un personaje.");
+    return;
+  }
+  escenarioElegido = n;
+  document.querySelectorAll(".escenario-btn").forEach(b => b.classList.remove("seleccionado"));
+  btn.classList.add("seleccionado");
+
+  document.getElementById("menu").style.display = "none";
+  canvas.style.display = "block";
+  iniciarJuego();
+}
+
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && !dino.jumping && !gameOver) {
+    dino.vy = -28;
+    dino.jumping = true;
+  }
+  if (e.code === "Enter" && gameOver) {
+    reiniciarJuego();
+  }
+});
+
+function crearObstaculo() {
+  const esFresa = Math.random() < 0.5;
+  return {
+    tipo: esFresa ? "fresa" : "tulipan",
+    x: 800,
+    y: 240,
+    w: 60,
+    h: 60
+  };
+}
+
+function crearEdificios() {
+  edificios = [];
+  for (let i = 0; i < 5; i++) {
+    edificios.push({
+      x: i * 200 + 800,
+      y: 150 + Math.random() * 50,
+      w: 80 + Math.random() * 30,
+      h: 130 + Math.random() * 70
+    });
+  }
+}
+
+function drawEdificios() {
+  ctx.fillStyle = "#888";
+  for (let e of edificios) {
+    ctx.fillRect(e.x, e.y, e.w, e.h);
+  }
+  for (let e of edificios) {
+    e.x -= 1.5;
+  }
+  if (edificios.length > 0 && edificios[0].x + edificios[0].w < 0) {
+    edificios.shift();
+    edificios.push({
+      x: canvas.width + Math.random() * 200,
+      y: 150 + Math.random() * 50,
+      w: 80 + Math.random() * 30,
+      h: 130 + Math.random() * 70
+    });
+  }
+}
+
+function drawSuelo() {
+  if (escenarioElegido === 1) {
+    ctx.fillStyle = "#8be68b"; // Pasto
+  } else if (escenarioElegido === 2) {
+    ctx.fillStyle = "#a57c53"; // Tierra
+  } else if (escenarioElegido === 3) {
+    ctx.fillStyle = "#444"; // Asfalto
+  }
+  ctx.fillRect(0, 280, canvas.width, 20);
+}
+
+function drawFondo() {
+  if (escenarioElegido === 1) {
+    canvas.style.background = "linear-gradient(#ffdde1, #c1f0f6)";
+  } else if (escenarioElegido === 2) {
+    canvas.style.background = "linear-gradient(#b3ecff, #ffffff)";
+  } else if (escenarioElegido === 3) {
+    canvas.style.background = "linear-gradient(#a0aab3, #dce3e9)";
+  }
+}
+
+function drawPersonaje() {
+  if (personajeImg.complete) {
+    ctx.drawImage(personajeImg, dino.x, dino.y, dino.w, dino.h);
+  } else {
+    ctx.fillStyle = "#ff69b4";
+    ctx.fillRect(dino.x, dino.y, dino.w, dino.h);
+  }
+}
+
+function drawObstaculo() {
+  const img = obstaculo.tipo === "fresa" ? fresaImg : tulipanImg;
+  if (img.complete) {
+    ctx.drawImage(img, obstaculo.x, obstaculo.y, obstaculo.w, obstaculo.h);
+  } else {
+    ctx.fillStyle = obstaculo.tipo === "fresa" ? "#ff0000" : "#8b00ff";
+    ctx.fillRect(obstaculo.x, obstaculo.y, obstaculo.w, obstaculo.h);
+  }
+}
+
+function drawScore() {
+  ctx.fillStyle = "#d46aa0";
+  ctx.font = "20px Arial";
+  ctx.fillText(`Nivel ${nivel} - Puntaje: ${score}`, 550, 30);
+}
+
+function update() {
+  if (gameOver) return;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawFondo();
+  if (escenarioElegido === 3) drawEdificios();
+  drawSuelo();
+
+  dino.y += dino.vy;
+  dino.vy += gravity;
+  if (dino.y > 220) {
+    dino.y = 220;
+    dino.vy = 0;
+    dino.jumping = false;
+  }
+
+  obstaculo.x -= 6;
+  if (obstaculo.x < -obstaculo.w) {
+    obstaculo = crearObstaculo();
+    score++;
+  }
+
+  if (
+    dino.x < obstaculo.x + obstaculo.w &&
+    dino.x + dino.w > obstaculo.x &&
+    dino.y < obstaculo.y + obstaculo.h &&
+    dino.y + dino.h > obstaculo.y
+  ) {
+    gameOver = true;
+    mostrarMensaje("¡Game Over!\nPresiona ENTER para reiniciar");
+    return;
+  }
+
+  if (score >= puntajeMeta) {
+    gameOver = true;
+    if (nivel < nivelMaximo) {
+      nivel++;
+      mostrarMensaje(`¡Nivel ${nivel - 1} completado!\nPresiona ENTER para continuar`);
+    } else {
+      mostrarMensaje("🎉 ¡Felicidades!\nCompletaste todos los niveles.");
+    }
+    return;
+  }
+
+  drawPersonaje();
+  drawObstaculo();
+  drawScore();
+
+  requestAnimationFrame(update);
+}
+
+function mostrarMensaje(texto) {
+  ctx.fillStyle = "#d10043";
+  ctx.font = "30px Comic Sans MS";
+  ctx.textAlign = "center";
+  ctx.fillText(texto, canvas.width / 2, 140);
+  ctx.textAlign = "left";
+}
+
+function reiniciarJuego() {
+  if (score >= puntajeMeta && nivel <= nivelMaximo) {
+    score = 0;
+    gameOver = false;
+    obstaculo = crearObstaculo();
+    if (escenarioElegido === 3) crearEdificios();
+    update();
+  } else {
+    location.reload();
+  }
+}
+
+function iniciarJuego() {
+  score = 0;
+  nivel = 1;
+  obstaculo = crearObstaculo();
+  if (escenarioElegido === 3) crearEdificios();
+  update();
+}
+</script>
+</body>
+</html>
